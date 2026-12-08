@@ -1,0 +1,71 @@
+find . -maxdepth 4 -name "makefile.include"
+确认VASP是6.4.2版本
+以下是安装尝试：
+  995  cd /home/users/ntu/jiayita0
+  996  find . -maxdepth 4 -name "makefile.include"
+  997  ls -lh ~/VASP
+  998  find ~ -maxdepth 4 \( -name "vasp*6.4.2*" -o -name "vasp*6.3.2*" \) 2>/dev/null
+  999  scp vasp.6.4.2.tgz jiayita0@<你的登录地址>:/home/users/ntu/jiayita0/VASP/
+ 1000  cat ~/VASP/vasp.6.5.1/makefile.include
+ 1001  cd VASP/src/
+ 1002  ls
+ 1003  pwd
+ 1004  ls
+ 1005  cat ~/VASP/vasp_env.sh
+ 1006  cd ~/VASP && git clone https://github.com/henniggroup/VASPsol.git
+ 1007  ls VASPsol/src VASPsol/src/patches
+ 1008  cd ~/VASP/src
+ 1009  ls CP-VASP vasp.6.4.2_mybuild
+ 1010  # 1. 有没有补丁文件，以及打补丁失败的残留
+ 1011  find . -name "*.patch" -o -name "*.rej" -o -name "*.orig"
+ 1012  # 2. makefile 是否已加 -Dsol_compat
+ 1013  grep -n "sol_compat" vasp.6.4.2_mybuild/makefile.include
+ 1014  # 3. VASPsol 的 solvation.F 是否已放进去
+ 1015  cmp -s VASPsol/src/solvation.F vasp.6.4.2_mybuild/src/solvation.F && echo "与VASPsol一致" || echo "与VASPsol不同"
+ 1016  # 4. CP-VASP 补丁是否已打上
+ 1017  grep -liE "LCEP|TARGETMU" vasp.6.4.2_mybuild/src/*.F
+ 1018  # 5. 是否已编译过
+ 1019  ls -l vasp.6.4.2_mybuild/bin
+ 1020  cd ~/VASP/src/vasp.6.4.2_mybuild
+ 1021  # 是否有编译还在跑（只能看到当前登录节点）
+ 1022  ps -u $USER -o pid,lstart,cmd | grep -E "make|ifort|fpp" | grep -v grep
+ 1023  # 编译日志结尾和报错
+ 1024  ls -l --time-style=full-iso build*.log bin/
+ 1025  tail -n 15 build_cpvasp.log
+ 1026  grep -niE "error #|: error|undefined reference|\*\*\*" build_cpvasp.log | head
+ 1027  # 两个文件是否相同、是否是完整程序
+ 1028  cmp bin/vasp_std bin/vasp_std_cpvasp && echo "相同"
+ 1029  file bin/vasp_std_cpvasp
+ 1030  # 是否包含 VASPsol 和 CP-VASP
+ 1031  grep -c "LAMBDA_D_K" src/solvation.F
+ 1032  grep -nwiE "LCEP|TARGETMU" src/reader.F | head
+ 1033  chmod u+x bin/vasp_std_cpvasp
+ 1034  cp -r ~/VASP/src/vasp.6.4.2_mybuild ~/VASP/vasp.6.4.2-cp
+ 1035  cd ~/VASP/vasp.6.4.2-cp
+ 1036  module purge
+ 1037  module load intel-oneapi/2022.1.0
+ 1038  which mpiifort
+ 1039  echo $MKLROOT          # 应输出一个路径，不能为空
+ 1040  # 换掉 -xHOST，去掉写死的 MKL 路径
+ 1041  sed -i 's/-xhost/-march=core-avx2/Ig' makefile.include
+ 1042  sed -i '/^ *MKLROOT *[?:]*=/d' makefile.include
+ 1043  grep -nE "xhost|march|MKLROOT|2023|sol_compat" makefile.include
+ 1044  make veryclean
+ 1045  make DEPS=1 -j8 std 2>&1 | tee build_std.log
+ 1046  make DEPS=1 -j8 gam 2>&1 | tee build_gam.log
+ 1047  ls -l bin/
+ 1048  module purge
+ 1049  module load intel-oneapi/2022.1.0
+ 1050  mpirun -np 128 $HOME/VASP/vasp.6.4.2-cp/bin/vasp_std
+ 1051  source /app/apps/oneapi/2022.2.0/setvars.sh --force
+ 1052  which mpiifort mpirun
+ 1053  echo $MKLROOT
+ 1054  cd ~/VASP/vasp.6.4.2-cp
+ 1055  rm -f bin/vasp_std bin/vasp_std_cpvasp bin/vasp_std_FAKE_no_real_vaspsol   # 只删副本里的旧程序
+ 1056  make veryclean
+ 1057  make DEPS=1 -j8 std > build_std.log 2>&1 && make DEPS=1 -j8 gam > build_gam.log 2>&1
+ 1058  echo "退出码: $?"
+ 1059  ls -l bin/
+ 1060  grep -niE -m10 "error|not found" build_std.log build_gam.log
+ 1061  history
+[jiayita0@asp2a-login-ntu02 vasp.6.4.2-cp]$
